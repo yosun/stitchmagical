@@ -64,7 +64,15 @@ jobs:
           assert (app / info["CFBundleExecutable"]).is_file()
           assert (app / "PrivacyInfo.xcprivacy").is_file()
           PY
-          xcrun lipo -verify_arch arm64 "$app/StitchMagical"
+          xcrun lipo "$app/StitchMagical" -verify_arch arm64
+          python3 - <<'PY'
+          import subprocess
+          result = subprocess.run(["xcodebuild", "-help"], capture_output=True, text=True, check=True)
+          help_text = result.stdout + result.stderr
+          for option in ("app-store-connect", "testFlightInternalTestingOnly", "-authenticationKeyPath"):
+              if option not in help_text:
+                  raise SystemExit(f"Xcode help does not include {option}")
+          PY
 
       - name: Sign and upload to internal TestFlight
         if: inputs.upload
