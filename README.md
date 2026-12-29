@@ -18,6 +18,21 @@ The Xcode canvas preview lives in `StitchMagicalApp.swift`. Run tests with **⌘
 - A valid generated order must contain every source ID exactly once. Verified strips stay together. Only image alignment or the user's trims can remove pixels. With insufficient text, unavailable intelligence or a failed request, the app keeps the local matcher's result.
 - To exercise model sorting on a supported device, select two out-of-order screenshots with clear conversational context but no visual overlap. Check the status beneath the preview and inspect the order. Model output can vary. Unmatched boundaries remain flagged even when ordering succeeds.
 
+## Internal TestFlight
+
+Register the explicit App ID `com.yosun.StitchMagical` and create a matching iOS app record in [App Store Connect](https://appstoreconnect.apple.com/apps). Use a team API key authorized for signing and provisioning. Keep the `.p8` file private.
+
+In the repository's GitHub **Settings → Environments → TestFlight**, restrict deployment to `main`, then add these environment variables and secret.
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Variable | `APPLE_TEAM_ID` | Apple Developer Team ID from Membership Details |
+| Variable | `APPLE_API_KEY_ID` | App Store Connect team API key ID |
+| Variable | `APPLE_API_ISSUER_ID` | App Store Connect issuer ID |
+| Secret | `APPLE_API_KEY_P8` | Full contents of the team API key file |
+
+Run **Actions → TestFlight** from `main`. Leave the upload box off for an unsigned iPhone archive check. Enable it to sign and upload an internal-only build. After Apple processes the build, add it and your App Store Connect user to an internal testing group in the app's **TestFlight** tab. On the iPhone, accept the invitation in TestFlight, then test **Choose screenshots**, **Export → Save to Photos**, and **Share PNG**. To reach the model, turn on Apple Intelligence and import out-of-order screenshots without clear pixel overlap.
+
 ## Limits and privacy
 
 The app handles one conversation per stitch. Mixed threads, changing backgrounds, different zoom levels, missing messages and repeated content can cause incorrect matches. Review the result before sharing. The app cannot recover missing text. It keeps unmatched images for manual inspection.

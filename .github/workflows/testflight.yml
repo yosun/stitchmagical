@@ -1,0 +1,120 @@
+name: TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Sign and upload to internal TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stitchmagical-testflight
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    environment: TestFlight
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 26
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          from pathlib import Path
+          import re
+          candidates = {}
+          for app in Path("/Applications").glob("Xcode_26*.app"):
+              match = re.fullmatch(r"Xcode_(26(?:\.\d+)*)\.app", app.name)
+              if match:
+                  version = tuple(map(int, match[1].split(".")))
+                  candidates[version] = app / "Contents/Developer"
+          if not candidates:
+              raise SystemExit("Xcode 26 is unavailable")
+          print(f"DEVELOPER_DIR={candidates[max(candidates)]}")
+          PY
+
+      - name: Build the iPhone archive without signing
+        if: "!inputs.upload"
+        run: |
+          xcodebuild -version
+          xcodebuild archive -project StitchMagical.xcodeproj -scheme StitchMagical \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/StitchMagical.xcarchive" CODE_SIGNING_ALLOWED=NO
+          app="$RUNNER_TEMP/StitchMagical.xcarchive/Products/Applications/StitchMagical.app"
+          python3 - "$app" <<'PY'
+          import plistlib
+          from pathlib import Path
+          import sys
+          app = Path(sys.argv[1])
+          with (app / "Info.plist").open("rb") as stream:
+              info = plistlib.load(stream)
+          assert info["CFBundleIdentifier"] == "com.yosun.StitchMagical", info["CFBundleIdentifier"]
+          assert info["CFBundleSupportedPlatforms"] == ["iPhoneOS"]
+          assert info["ITSAppUsesNonExemptEncryption"] is False
+          assert info["NSPhotoLibraryAddUsageDescription"]
+          assert (app / info["CFBundleExecutable"]).is_file()
+          assert (app / "PrivacyInfo.xcprivacy").is_file()
+          PY
+          xcrun lipo -verify_arch arm64 "$app/StitchMagical"
+
+      - name: Sign and upload to internal TestFlight
+        if: inputs.upload
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ vars.APPLE_API_ISSUER_ID }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          for name in APPLE_TEAM_ID APPLE_API_KEY_ID APPLE_API_ISSUER_ID APPLE_API_KEY_P8; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Set $name in the GitHub TestFlight environment before uploading."
+              exit 1
+            fi
+          done
+
+          umask 077
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/testflight.XXXXXX")
+          trap 'rm -rf "$signing_dir"' EXIT
+          key="$signing_dir/AuthKey.p8"
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$key"
+          unset APPLE_API_KEY_P8
+          authentication=(
+            -allowProvisioningUpdates
+            -authenticationKeyPath "$key"
+            -authenticationKeyID "$APPLE_API_KEY_ID"
+            -authenticationKeyIssuerID "$APPLE_API_ISSUER_ID"
+          )
+
+          archive="$RUNNER_TEMP/StitchMagical.xcarchive"
+          xcodebuild archive -project StitchMagical.xcodeproj -scheme StitchMagical \
+            -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" \
+            "${authentication[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+
+          options="$signing_dir/ExportOptions.plist"
+          python3 - "$options" <<'PY'
+          import os
+          import plistlib
+          import sys
+          with open(sys.argv[1], "wb") as stream:
+              plistlib.dump({
+                  "method": "app-store-connect",
+                  "destination": "upload",
+                  "teamID": os.environ["APPLE_TEAM_ID"],
+                  "signingStyle": "automatic",
+                  "manageAppVersionAndBuildNumber": False,
+                  "testFlightInternalTestingOnly": True,
+              }, stream)
+          PY
+          xcodebuild -exportArchive -archivePath "$archive" \
+            -exportPath "$RUNNER_TEMP/testflight-export" -exportOptionsPlist "$options" \
+            "${authentication[@]}"
