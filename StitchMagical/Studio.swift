@@ -94,7 +94,7 @@ final class Studio {
                 var urls: [URL] = []
                 switch input {
                 case .sample(let sample):
-                    urls = try sample.write(to: files.directory)
+                    urls = try await sample.write(to: files.directory)
                 case .photos(let items):
                     for (index, item) in items.enumerated() {
                         try Task.checkCancellation()

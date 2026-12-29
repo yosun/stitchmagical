@@ -226,8 +226,12 @@ actor Pipeline {
         CGImageDestinationAddImage(writer, image, nil)
         guard CGImageDestinationFinalize(writer) else { throw PipelineError.exportFailed }
         try Task.checkCancellation()
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete],
+                                              ofItemAtPath: file.path)
         if FileManager.default.fileExists(atPath: destination.path) {
-            _ = try FileManager.default.replaceItemAt(destination, withItemAt: file)
+            _ = try FileManager.default.replaceItemAt(
+                destination, withItemAt: file, options: .usingNewMetadataOnly
+            )
         } else {
             try FileManager.default.moveItem(at: file, to: destination)
         }
@@ -295,6 +299,9 @@ private extension Pipeline {
                 return fallback("AI order incomplete")
             }
             let refined = Matcher.refine(pieces, suggestion: suggestion, scans: scans)
+            guard refined.map(\.index) != ids else {
+                return fallback("Apple Intelligence kept the visual order")
+            }
             return Analysis(scans: scans, pieces: refined, intelligence: "Sorted with Apple Intelligence")
         } catch {
             try Task.checkCancellation()

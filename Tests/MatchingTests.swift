@@ -63,6 +63,18 @@ final class MatchingTests: XCTestCase {
         XCTAssertEqual(shift, 87.3, accuracy: 0.51)
     }
 
+    func testDenseCapturesKeepIntermediateFractionalFrame() {
+        // The two outer screens match exactly, but jumping directly between
+        // them would leave the middle capture as a duplicate at the end.
+        let pieces = Matcher.plan([chat(21), chat(10, fraction: 4), chat(0)])
+        XCTAssertEqual(pieces.map(\.index), [2, 1, 0])
+        XCTAssertTrue(pieces.allSatisfy { !$0.uncertain && $0.top < $0.bottom })
+        for i in 1..<pieces.count {
+            let shift = (pieces[i - 1].bottom - pieces[i].top) * Double(height)
+            XCTAssertEqual(shift, i == 1 ? 10.4 : 10.6, accuracy: 0.5)
+        }
+    }
+
     func testThirtyShuffledScreenshotsRecoverEveryJoin() {
         let count = 30
         let offsets: [Int] = (0..<count).map { i in i * 83 + (i * 7) % 13 }
@@ -90,6 +102,29 @@ final class MatchingTests: XCTestCase {
             XCTAssertEqual(result.map(\.uncertain), [false, true])
             XCTAssertTrue(result.allSatisfy { $0.top == 0 && $0.bottom == 1 })
         }
+    }
+
+    func testShortOverlapRejectsDifferentTextInsideMatchingBubble() {
+        func bubble(_ offset: Int, changed: Bool = false) -> Scan {
+            var pixels = plain().pixels
+            for y in 164..<180 {
+                let row = (y - offset) * width
+                for x in 44..<90 { pixels[row + x] = 122 }
+                if (169..<173).contains(y) {
+                    for x in stride(from: 49, to: 66, by: 3) { pixels[row + x] = 231 }
+                    if changed {
+                        for x in 69..<72 { pixels[row + x] = 210 }
+                    }
+                }
+            }
+            return Scan(width: width, height: height, pixels: pixels, lines: [])
+        }
+        let matched = Matcher.plan([bubble(0), bubble(128)])
+        XCTAssertFalse(matched[1].uncertain)
+        let different = Matcher.plan([bubble(0), bubble(128, changed: true)])
+        XCTAssertTrue(different[1].uncertain)
+        XCTAssertEqual(different[0].bottom, 1)
+        XCTAssertEqual(different[1].top, 0)
     }
 
     func testMultiplePlausibleDisplacementsNeedReview() {

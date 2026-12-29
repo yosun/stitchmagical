@@ -2,7 +2,7 @@ import UIKit
 
 /// Overlapping views of one fictional chat, deliberately out of order.
 /// Using actual images here exercises the same OCR and matching path as Photos.
-enum SampleChat {
+enum SampleChat: Sendable {
     case short, long
 
     private var pages: [Int] {
@@ -12,8 +12,8 @@ enum SampleChat {
         }
     }
 
-    @MainActor
-    func write(to directory: URL) throws -> [URL] {
+    @concurrent
+    func write(to directory: URL) async throws -> [URL] {
         let messages: [(outgoing: Bool, text: String)] = [
             (false, "Did you see the forecast?"),
             (true, "Clear skies all weekend!"),
@@ -103,6 +103,7 @@ enum SampleChat {
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: 384, height: 768), format: format)
         return try pages.map { page in
+            try Task.checkCancellation()
             let url = directory.appendingPathComponent("sample-\(page).png")
             let png = renderer.pngData { ctx in
                 func pill(_ rect: CGRect, _ color: UIColor) {
@@ -141,6 +142,7 @@ enum SampleChat {
                 pill(CGRect(x: 16, y: 710, width: 352, height: 42), gray)
                 draw("Message", at: 33, 721, 16, .darkGray)
             }
+            try Task.checkCancellation()
             try png.write(to: url, options: [.atomic, .completeFileProtection])
             return url
         }

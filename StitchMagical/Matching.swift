@@ -52,6 +52,16 @@ enum Matcher {
             if Task.isCancelled { return [] }
         }
 
+        // A→C may align to an integer row while A→B and B→C need fractional
+        // offsets. Prefer the intermediate frame when both shifts add up.
+        links.removeAll { link in
+            guard let outgoing = joins[link.from], let direct = outgoing[link.to] else { return false }
+            return outgoing.contains { middle, first in
+                guard let second = joins[middle]?[link.to] else { return false }
+                return abs(first.shift + second.shift - direct.shift) <= 1
+            }
+        }
+
         // Place the strongest overlaps first. Appending only to chain ends
         // avoids cycles and prevents a screenshot from being used twice.
         var chains = images.indices.map { [$0] }
@@ -93,6 +103,7 @@ enum Matcher {
     }
 
     private struct Join {
+        let shift: Double
         let end: Double
         let start: Double
         let error: Double
@@ -269,6 +280,30 @@ enum Matcher {
         let mae = Double(delta) / Double((end - start) * (w - 5))
         guard error < 0.20, edgeError < 0.45, mae < 7 else { return nil }
 
+        // Fit a fractional vertical translation to the intensity residual by
+        // least squares. One thumbnail row can span many source pixels.
+        let estimate = 2 * Double(correlation) / Double(max(1, energy))
+        let correction = min(0.55, max(-0.55, estimate))
+        if end - start <= w / 3 {
+            // A single bubble can dominate a short overlap, hiding a change
+            // in the text. Check each 2×2 block after compensating for scroll.
+            var previous = [Double](repeating: 0, count: w)
+            for y in start..<end {
+                var left = 0.0
+                for x in 2..<(w - 3) {
+                    let p = y * w + x
+                    let q = p - shift * w
+                    let gradient = Int(b.pixels[q - w]) - Int(b.pixels[q + w])
+                    let difference = Double(a.pixels[p]) - Double(b.pixels[q])
+                    let residual = abs(difference - correction * Double(gradient) / 2)
+                    let pair = left + residual
+                    if pair + previous[x] > 4 * 16 { return nil }
+                    previous[x] = pair
+                    left = residual
+                }
+            }
+        }
+
         // Among nearby exact cuts prefer a quiet inter-message gap. Both
         // cuts use the same displacement, so even a continuous bubble aligns.
         let mid = (start + end) / 2
@@ -280,11 +315,8 @@ enum Matcher {
         }
         let coverage = Double(end - start) / Double(a.foot - a.head)
         let residual = error + edgeError * 0.2
-        // Fit a fractional vertical translation to the intensity residual by
-        // least squares. One thumbnail row can span many source pixels.
-        let estimate = 2 * Double(correlation) / Double(max(1, energy))
-        let correction = min(0.55, max(-0.55, estimate))
-        return Join(end: Double(cut) / Double(a.height),
+        return Join(shift: Double(shift) + correction,
+                    end: Double(cut) / Double(a.height),
                     start: (Double(cut - shift) - correction) / Double(b.height),
                     error: residual, score: 2 + coverage - residual)
     }

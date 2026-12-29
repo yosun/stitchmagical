@@ -15,7 +15,7 @@ final class PipelineTests: XCTestCase {
         ]
         for (sample, order, height) in cases {
             let directory = try temporaryDirectory()
-            let urls = try sample.write(to: directory)
+            let urls = try await sample.write(to: directory)
             let pipeline = Pipeline()
             let result = try await pipeline.analyze(urls, useAI: true) { _ in }
             let pieces = result.pieces

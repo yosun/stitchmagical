@@ -1,11 +1,26 @@
+import CoreTransferable
 import SwiftUI
 import Photos
 import ImageIO
+import UniformTypeIdentifiers
+
+private struct ExportImage: Transferable {
+    let url: URL
+    // Keep the session's files available while the share sheet transfers the PNG.
+    let workspace: Workspace
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .png) { image in
+            SentTransferredFile(image.url)
+        }
+    }
+}
 
 struct ExportView: View {
     let draft: Draft
     let pieces: [Piece]
-    @State private var ready = false
+    @State private var exported: ExportImage?
+    @State private var exportID = UUID()
     @State private var dimensions = ""
     @State private var saving = false
     @State private var saved = false
@@ -13,14 +28,16 @@ struct ExportView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var file: URL {
-        draft.files.directory.appendingPathComponent("StitchMagical.png")
+        draft.files.directory
+            .appendingPathComponent(exportID.uuidString, isDirectory: true)
+            .appendingPathComponent("StitchMagical.png")
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    if ready {
+                    if let exported {
                         Image(systemName: saved ? "checkmark.circle.fill" : "photo.on.rectangle")
                             .font(.system(size: 42, weight: .medium))
                             .foregroundStyle(Color.accentColor)
@@ -41,7 +58,7 @@ struct ExportView: View {
                         .buttonStyle(ActionStyle())
                         .disabled(saving || saved)
                         .opacity(saving || saved ? 0.6 : 1)
-                        ShareLink(item: file) {
+                        ShareLink(item: exported, preview: SharePreview("StitchMagical.png")) {
                             Label("Share PNG", systemImage: "square.and.arrow.up")
                                 .font(.headline).frame(minHeight: 44)
                         }
@@ -62,13 +79,15 @@ struct ExportView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(ready ? "Done" : "Close") { dismiss() }.disabled(saving)
+                    Button(exported != nil ? "Done" : "Close") { dismiss() }.disabled(saving)
                 }
             }
             .interactiveDismissDisabled(saving)
             .task {
-                guard !ready else { return }
+                guard exported == nil else { return }
                 do {
+                    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                            withIntermediateDirectories: true)
                     try await draft.pipeline.render(draft.urls, pieces: pieces, to: file)
                     try Task.checkCancellation()
                     guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
@@ -78,7 +97,7 @@ struct ExportView: View {
                         throw CocoaError(.fileReadCorruptFile)
                     }
                     dimensions = "\(width) × \(height)"
-                    ready = true
+                    exported = ExportImage(url: file, workspace: draft.files)
                 } catch {
                     problem = error.localizedDescription
                 }
