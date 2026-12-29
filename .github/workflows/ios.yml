@@ -1,0 +1,63 @@
+name: iOS
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Select the latest installed stable Xcode 26
+        run: |
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import pathlib, re
+          versions = {}
+          for app in pathlib.Path("/Applications").glob("Xcode_26*.app"):
+              match = re.fullmatch(r"Xcode_(26(?:\.\d+)*)\.app", app.name)
+              if match:
+                  versions[tuple(map(int, match[1].split(".")))] = app
+          if not versions:
+              raise SystemExit("No stable Xcode 26 installation found")
+          print(f"DEVELOPER_DIR={versions[max(versions)]}/Contents/Developer")
+          PY
+
+      - name: Build and test on an available iPhone simulator
+        run: |
+          xcodebuild -version
+          device=$(python3 - <<'PY'
+          import json, subprocess
+          devices = json.loads(subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"]
+          ))["devices"]
+          def version(runtime):
+              return tuple(map(int, runtime.split(".iOS-")[-1].split("-")))
+          runtimes = sorted((r for r in devices if ".iOS-26-" in r), key=version, reverse=True)
+          for runtime in runtimes:
+              for model in devices[runtime]:
+                  if model["name"].startswith("iPhone"):
+                      print(model["udid"])
+                      raise SystemExit(0)
+          raise SystemExit("No iOS 26 iPhone simulator found")
+          PY
+          )
+          xcodebuild test -project StitchMagical.xcodeproj -scheme StitchMagical \
+            -destination "platform=iOS Simulator,id=$device" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/StitchMagical.xcresult"
+
+      - name: Upload XCTest results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: StitchMagical-xcresult
+          path: ${{ runner.temp }}/StitchMagical.xcresult
+          if-no-files-found: ignore

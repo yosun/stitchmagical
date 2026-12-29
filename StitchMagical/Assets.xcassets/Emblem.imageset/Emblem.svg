@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <defs>
+  <linearGradient id="violet" x1="0" y1="0" x2="0.75" y2="1">
+   <stop stop-color="#AF88FF"/><stop offset="0.55" stop-color="#754FFF"/><stop offset="1" stop-color="#4B27CB"/>
+  </linearGradient>
+  <linearGradient id="lilac" x1="0" y1="0" x2="0.5" y2="1">
+   <stop stop-color="#FFF"/><stop offset="1" stop-color="#D6C6FF"/>
+  </linearGradient>
+ </defs>
+ <path fill="url(#violet)" d="M0 0h1024v1024H0z"/>
+ <g transform="rotate(-9 512 512)">
+  <path fill="#3A1BB2" opacity=".32" d="M182 540h631v133q0 124-126 124H390l-129 70q-19 10-18-12l5-73q-66-24-66-119z"/>
+  <path fill="url(#lilac)" d="M182 514h631v133q0 124-126 124H390l-129 70q-19 10-18-12l5-73q-66-24-66-119z"/>
+  <path fill="#fff" d="M182 493V374q0-127 128-127h372q131 0 131 128v118z"/>
+  <path stroke="#6F44F8" stroke-width="48" stroke-linecap="round" d="M263 508h46m109 0h46m109 0h46m109 0h4"/>
+ </g>
+ <path fill="#FFDB6B" stroke="#7650F6" stroke-width="34" stroke-linejoin="round" d="M761 77c23 129 58 166 182 193-124 22-159 63-182 190-26-127-54-164-185-190C706 243 738 206 761 77z"/>
+</svg>
