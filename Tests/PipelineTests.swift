@@ -27,18 +27,29 @@ final class PipelineTests: XCTestCase {
                   pieces.allSatisfy({ !$0.uncertain && $0.top < $0.bottom }) else {
                 return XCTFail("\(sample) left a gap or an unverified crop: \(pieces)")
             }
+            let sourceHeight = 1536.0
             for i in 1..<pieces.count {
-                // Each view scrolls 400 points on a 768-point screen at 2x.
-                let shift = (pieces[i - 1].bottom - pieces[i].top) * 1536
-                guard abs(shift - 800) <= 1 else {
-                    return XCTFail("\(sample) join \(i) shifted \(shift) pixels, expected 800")
+                // Match registration happens on a grayscale thumbnail. Allow one
+                // thumbnail row when converting the shift back to source pixels.
+                let thumbnailHeight = result.scans[pieces[i].index].height
+                let shift = (pieces[i - 1].bottom - pieces[i].top) * sourceHeight
+                let tolerance = sourceHeight / Double(thumbnailHeight)
+                guard abs(shift - 800) <= tolerance else {
+                    return XCTFail("\(sample) join \(i) shifted \(shift) pixels, expected 800 ± \(tolerance)")
                 }
             }
             let destination = directory.appendingPathComponent("sample.png")
             try await pipeline.render(urls, pieces: pieces, to: destination)
             let image = try XCTUnwrap(UIImage(contentsOfFile: destination.path)?.cgImage)
-            guard image.width == 768, abs(image.height - height) <= 2 else {
-                return XCTFail("\(sample) exported \(image.width) × \(image.height), expected 768 × \(height)")
+            let croppedHeight = pieces.reduce(0) { rows, piece in
+                rows + Int(((piece.bottom - piece.top) * sourceHeight).rounded())
+            }
+            XCTAssertEqual(image.width, 768)
+            XCTAssertEqual(image.height, croppedHeight)
+            // Join estimates can accumulate up to one thumbnail row per join.
+            let heightTolerance = 8 * (pieces.count - 1) + pieces.count
+            guard abs(image.height - height) <= heightTolerance else {
+                return XCTFail("\(sample) exported \(image.height) rows, expected \(height) ± \(heightTolerance)")
             }
         }
     }

@@ -5,7 +5,7 @@ A SwiftUI utility for turning 2–30 overlapping screenshots of one chat into on
 ## Run
 
 1. Open `StitchMagical.xcodeproj` in Xcode 26 or later on macOS. Select the shared **StitchMagical** scheme and an iPhone simulator. No packages, service credentials or backend are needed.
-2. Run with **⌘R**. Choose **Try a sample → Quick chat** for 3 shuffled screenshots (2 joins, 768 × 3136 pixels) or **Long chat** for 12 (11 joins, 768 × 10336 pixels). Use the eye button to hide the join markers. Markers are never exported.
+2. Run with **⌘R**. Choose **Try a sample → Quick chat** for 3 shuffled screenshots (2 joins, about 768 × 3136 pixels) or **Long chat** for 12 (11 joins, about 768 × 10336 pixels). Use the eye button to hide the join markers. Markers are never exported.
 3. For your own device, choose a signing team under **Signing & Capabilities** and a unique bundle identifier if necessary. For the most reliable matches, keep the keyboard closed, keep font size and orientation fixed, and leave a few messages in common when scrolling. Select images in approximate reading order when possible.
 4. Check any flagged joins and tap individual screenshots to adjust their top and bottom edges. **Order** can rearrange or remove pictures and recalculate crops. **Export** can save to Photos or share the PNG, including to Files.
 
